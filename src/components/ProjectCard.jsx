@@ -5,7 +5,7 @@ import {
   previewFor,
   PLACEHOLDER_MAX_WIDTH,
 } from '../data/media'
-import { useReducedMotion, isTouch } from '../scene/budget'
+import { useReducedMotion, isTouch, isMobileViewport } from '../scene/budget'
 
 export default function ProjectCard({ project, index, visited, onOpen, paused, scrollRoot, compact }) {
   const reducedMotion = useReducedMotion()
@@ -20,7 +20,9 @@ export default function ProjectCard({ project, index, visited, onOpen, paused, s
   // Measured against the rail's own centre band rather than the viewport: three
   // cards share a row, so a viewport test would start all three at once.
   useEffect(() => {
-    if (compact || !preview || reducedMotion || paused || !isTouch || !frameRef.current) return
+    if (compact || isMobileViewport || !preview || reducedMotion || paused || !isTouch)
+      return
+    if (!frameRef.current) return
     const observer = new IntersectionObserver(
       ([entry]) => setActive(entry.isIntersecting),
       { root: scrollRoot?.current || null, rootMargin: '0px -40% 0px -40%' }
@@ -29,7 +31,9 @@ export default function ProjectCard({ project, index, visited, onOpen, paused, s
     return () => observer.disconnect()
   }, [preview, reducedMotion, paused, scrollRoot, compact])
 
-  const canPreview = Boolean(preview) && !reducedMotion && !paused
+  // The phone shows the same full card as the desktop now, but the mobile
+  // budget still says no video is fetched there.
+  const canPreview = Boolean(preview) && !reducedMotion && !paused && !isMobileViewport
   const engage = () => canPreview && !isTouch && setActive(true)
   const disengage = () => !isTouch && setActive(false)
 

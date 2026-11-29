@@ -364,12 +364,16 @@ body {
 
 .cards {
   --card-gap: clamp(0.75rem, 1.5vw, 1.25rem);
+  /* How many cards share the visible box. CardRail reads this and works out
+     the column width and the end padding from it, because the padding needed
+     to let the first and last card reach the centre depends on the card
+     width, and the card width depends on the padding. One of them has to be
+     measured. */
+  --per-view: 3;
 
   display: grid;
   grid-auto-flow: column;
-  /* exactly three across, so a section of three fills the rail with no dead
-     slot and a longer one carries the fourth just past the edge */
-  grid-auto-columns: calc((100% - 2 * var(--card-gap)) / 3);
+  grid-auto-columns: var(--rail-card, calc((100% - 2 * var(--card-gap)) / 3));
   gap: var(--card-gap);
 
   overflow-x: auto;
@@ -388,20 +392,164 @@ body {
    by the same amount: the cards still line up with the copy above them, and the
    box that clips them sits further out than anything they can grow into. */
 .cards[data-layout='rail'] {
-  /* Scales with the viewport because the cards do: the hover grows by a
-     percentage of card size, so a fixed inset runs out on a wide display. */
-  --card-bleed: clamp(2rem, 2.4vw, 3rem);
-
-  padding: var(--card-bleed) var(--card-bleed) calc(var(--card-bleed) + 0.9rem);
+  /* --rail-lead is half the box minus half a card: the run-up that lets the
+     first card sit in the middle instead of being stuck against the left
+     edge, and the same again after the last one. */
+  padding: var(--card-bleed) var(--rail-lead, var(--card-bleed))
+    calc(var(--card-bleed) + 0.9rem);
   margin-inline: calc(var(--card-bleed) * -1);
-  /* snapping should still land a card where it looks flush, not on the padding */
-  scroll-padding-inline: var(--card-bleed);
+  scroll-padding-inline: var(--rail-lead, var(--card-bleed));
   scrollbar-width: thin;
   scrollbar-color: var(--hairline) transparent;
 }
 
+/* The bore. The rotation alone only leans the cards; what reads as a tube is
+   the mouth they disappear into, so the wrapper lays a vignette over the
+   rail's visual box: dark at both ends, softly shaded top and bottom.
+
+   It sits on a wrapper rather than on the rail itself because the rail is a
+   scroll container, and anything painted inside one scrolls away with the
+   content instead of staying at the mouth. */
+.rail-tube {
+  /* Scales with the viewport because the cards do: the hover grows by a
+     percentage of card size, so a fixed inset runs out on a wide display. */
+  --card-bleed: clamp(2rem, 2.4vw, 3rem);
+
+  position: relative;
+}
+
+.rail-tube[data-layout='rail']::after {
+  content: '';
+  position: absolute;
+  /* stretched out to the rail's own negative margins, so the mouths sit at the
+     ends of what the reader sees rather than inside them */
+  inset: 0 calc(var(--card-bleed) * -1);
+  pointer-events: none;
+  /* above the hovered card's z-index: 5 — the bore edge is in front of what is
+     travelling through it */
+  z-index: 6;
+  background:
+    linear-gradient(90deg, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb) / 0) 13%),
+    linear-gradient(270deg, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb) / 0) 13%);
+  box-shadow: inset 0 54px 64px -58px rgb(var(--bg-rgb)),
+    inset 0 -54px 64px -58px rgb(var(--bg-rgb));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-tube[data-layout='rail']::after {
+    box-shadow: none;
+  }
+}
+
+/* Registered so they can be transitioned: an unregistered custom property is
+   a plain token and animates as a step. These carry the hover state into the
+   curve's own transform, which is otherwise driven per frame from JS. */
+@property --tube-bend {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --tube-dim {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0.42;
+}
+
+@property --card-pop {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+/* ---------- the rail as a drum ----------
+   CardRail writes --tube-t on each card: 0 at the centre of the visible box,
+   +/-1 at its edges. Everything here is derived from that one scalar, so the
+   curve has a single input and no second source of truth.
+
+   `perspective` sits on the scroll container, not `transform-style`: an
+   element with overflow other than visible is forced back to a flat transform
+   style, which would collapse the effect. Perspective survives it. */
+.cards[data-layout='rail'] {
+  position: relative;
+  perspective: 820px;
+  /* above centre, so the drum is read slightly from above, like the world is */
+  perspective-origin: 50% 42%;
+}
+
+.cards[data-layout='rail'] > .card {
+  --tube-t: 0;
+  --tube-bend: 1;
+  --tube-dim: 0.42;
+  /* a barrel, not a bore: the middle card stands proud of the row and the
+     ends turn away from the reader. --tube-near is how far the centre comes
+     forward, --tube-far how far the mouths fall back. */
+  --tube-near: 48px;
+  --tube-far: 190px;
+  --tube-angle: 44deg;
+  /* Fisheye, as two ends of a ramp rather than one falloff: --tube-lift is the
+     scale of the card in the middle, --tube-min the scale of one a full unit
+     out. Perspective alone carries too little of this, and size is what tells
+     you which card is the live one. */
+  --tube-lift: 1.1;
+  --tube-min: 0.72;
+  /* squared: the middle of the rail stays nearly flat and the curve only bites
+     towards the mouths, which is what keeps the readable cards readable */
+  --tube-fall: calc(var(--tube-t) * var(--tube-t));
+
+  /* positive angle: the card's outer edge is the one that swings away, which
+     is what makes the row convex. Negating it turns the barrel inside out. */
+  /* Pivot on the card's outer edge, not its middle: swinging about the centre
+     throws the inner edge across the neighbour, which buries the next card's
+     title. Sliding the origin with --tube-t puts the hinge at the right edge
+     on the left of the rail and the left edge on the right of it. */
+  transform-origin: calc(50% - var(--tube-t) * 50%) 50%;
+  transform: translateX(calc(var(--tube-t) * 6px))
+    rotateY(calc(var(--tube-t) * var(--tube-bend) * var(--tube-angle)))
+    translateZ(
+      calc(var(--tube-near) - var(--tube-fall) * (var(--tube-near) + var(--tube-far)))
+    )
+    scale(
+      calc(
+        var(--card-pop, 1) *
+          (var(--tube-lift) - var(--tube-fall) * (var(--tube-lift) - var(--tube-min)))
+      )
+    );
+  /* fades towards the page rather than towards black: on the light theme a
+     brightness drop reads as a grey smudge on paper, where receding should
+     mean losing itself in the background */
+  opacity: calc(1 - var(--tube-fall) * var(--tube-dim));
+  /* No transition on transform: CardRail eases --tube-t itself, and a
+     transition on top restarts on every frame, which is what reads as stutter.
+     The hover properties are registered below so they can ease on their own. */
+  transition: --tube-bend 0.3s ease-out, --tube-dim 0.3s ease-out,
+    --card-pop 0.3s ease-out;
+}
+
+/* The curve is a function of scroll position, so it moves whenever the rail
+   does. That is motion, and it is the kind that does not survive a reduced
+   motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  .cards[data-layout='rail'] > .card {
+    transform: scale(var(--card-pop, 1));
+    opacity: 1;
+  }
+}
+
 .cards > * {
   scroll-snap-align: start;
+}
+
+/* A snap area is the element's transformed border box, so on the curved rail
+   every re-snap moves the cards, which moves the snap areas, which re-snaps:
+   the rail walks itself to whichever end it is nearest. Snapping and the
+   curve cannot both own the scroll position, and the curve is the feature. */
+.cards[data-layout='rail'] {
+  scroll-snap-type: none;
+}
+
+.cards[data-layout='rail'] > * {
+  scroll-snap-align: none;
 }
 
 .cards:focus-visible {
@@ -421,7 +569,7 @@ body {
 @media (max-width: 900px) {
   .cards[data-layout='rail'] {
     /* two and a peek: three would leave each card too narrow to read */
-    grid-auto-columns: calc((100% - 2 * var(--card-gap)) / 2.2);
+    --per-view: 2.2;
   }
 }
 
@@ -470,8 +618,30 @@ body {
 }
 
 @media (max-width: 640px) {
-  .cards {
-    grid-auto-columns: calc(100% - 3rem);
+  /* Has to carry [data-layout='rail'] or the two-and-a-peek rule above wins on
+     specificity, however far down the file this sits. */
+  .cards[data-layout='rail'] {
+    /* One card with a slice of its neighbours either side, so the row reads
+       as a row before you touch it. */
+    --per-view: 1.4;
+  }
+
+  /* The bleed exists to give a hovered card room to grow into, and nothing
+     hovers on a phone. Keeping the desktop figure here would spend a fifth of
+     a 375px screen on empty gutter. */
+  .rail-tube {
+    --card-bleed: 1.25rem;
+  }
+
+  .cards[data-layout='rail'] > .card {
+    /* On a phone the fisheye does the talking: less twist, much more size
+       difference. A 44deg turn on a card this wide just hides it. */
+    --tube-angle: 26deg;
+    --tube-lift: 1.06;
+    --tube-min: 0.58;
+    --tube-near: 20px;
+    --tube-far: 110px;
+    --tube-dim: 0.5;
   }
 }
 
@@ -491,6 +661,7 @@ body {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transform: scale(var(--card-pop, 1));
   transition: transform 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -498,7 +669,11 @@ body {
    is unmistakable */
 .card:hover,
 .card:focus-visible {
-  transform: scale(1.05);
+  --card-pop: 1.05;
+  /* a hovered card turns back towards the reader and drops its depth dimming,
+     so the one you are reading is never the one angled away */
+  --tube-bend: 0.22;
+  --tube-dim: 0;
   z-index: 5;
   border-color: var(--tier);
   background: var(--surface-raised);
@@ -623,41 +798,7 @@ body {
 }
 
 .card:hover .card__badge,
-.card:focus-visible /* rarity tiers: a per-card accent that has to coexist with the act's element
-   accent, so it is carried by a small label and the frame edge only */
-.card {
-  --tier: var(--muted);
-}
-.card[data-tier='legendary'] {
-  --tier: #ffc233;
-}
-.card[data-tier='hero'] {
-  --tier: #c77dff;
-}
-.card[data-tier='intermediate'] {
-  --tier: #38bdf8;
-}
-.card[data-tier='noob'] {
-  --tier: #a8a29a;
-}
-
-.card__frame {
-  border-color: var(--hairline);
-}
-
-.card:hover .card__frame,
-.card:focus-visible .card__frame {
-  border-color: color-mix(in srgb, var(--tier) 70%, transparent);
-}
-
-.card:hover,
-.card:focus-visible {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tier) 55%, transparent),
-    0 0 26px -6px color-mix(in srgb, var(--tier) 55%, transparent),
-    0 26px 50px -26px rgba(0, 0, 0, 0.95);
-}
-
-.card__badge {
+.card:focus-visible .card__badge {
   border-color: var(--text-accent);
   background: rgb(var(--bg-rgb) / 0.25);
 }
