@@ -3,6 +3,7 @@ import Preloader from './components/Preloader'
 import ProjectSheet from './components/ProjectSheet'
 import CardRail from './components/CardRail'
 import Hud from './components/Hud'
+import GlassFilter from './components/GlassFilter'
 import { useVisited } from './data/visited'
 import { useTheme } from './theme'
 
@@ -107,6 +108,7 @@ export default function App() {
 
   return (
     <>
+      <GlassFilter />
       <Preloader />
       <Suspense fallback={null}>
         <IsoWorld

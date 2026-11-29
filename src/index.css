@@ -418,27 +418,22 @@ body {
   position: relative;
 }
 
-.rail-tube[data-layout='rail']::after {
-  content: '';
-  position: absolute;
-  /* stretched out to the rail's own negative margins, so the mouths sit at the
-     ends of what the reader sees rather than inside them */
-  inset: 0 calc(var(--card-bleed) * -1);
-  pointer-events: none;
-  /* above the hovered card's z-index: 5 — the bore edge is in front of what is
-     travelling through it */
-  z-index: 6;
-  background:
-    linear-gradient(90deg, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb) / 0) 13%),
-    linear-gradient(270deg, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb) / 0) 13%);
-  box-shadow: inset 0 54px 64px -58px rgb(var(--bg-rgb)),
-    inset 0 -54px 64px -58px rgb(var(--bg-rgb));
-}
+/* The mouths are a mask on the rail, not a panel laid over it.
+   They used to be an overlay painting the page colour across the ends, which
+   worked only while the background was flat: once the gradient field put
+   colour behind the rail, that overlay became a visible rectangle with hard
+   edges cutting through it. A mask removes the cards' own pixels instead and
+   paints nothing, so whatever is behind the rail runs through unbroken. */
+.cards[data-layout='rail'] {
+  --mouth: 9%;
 
-@media (prefers-reduced-motion: reduce) {
-  .rail-tube[data-layout='rail']::after {
-    box-shadow: none;
-  }
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 var(--mouth),
+    #000 calc(100% - var(--mouth)),
+    transparent 100%
+  );
 }
 
 /* Registered so they can be transitioned: an unregistered custom property is
@@ -1529,4 +1524,106 @@ body {
     min-height: 100svh;
     padding-block-start: 5rem;
   }
+}
+
+/* ---------- liquid glass ----------
+   Frosting is only half of it. These panels also bend what is behind them,
+   through an SVG displacement map defined in GlassFilter: flat through the
+   middle, curving hard in the last stretch before the rim, which is how a
+   real piece of glass behaves and why the effect survives being looked at.
+
+   Gated on [data-glass='on'], set only where the browser actually runs url()
+   inside backdrop-filter. Safari and Firefox parse the property and drop the
+   filter, so they keep the plain frosted panels above rather than getting a
+   half-applied one. */
+:root[data-glass='on'] .hud-title,
+:root[data-glass='on'] .hud,
+:root[data-glass='on'] .hud__motion,
+:root[data-glass='on'] .hud-contact {
+  /* Stays at 0.82, which is where it was before the glass went on.
+     Transparency and legibility trade directly against each other here: these
+     panels pass over card posters and over the world's pale cubes, and a
+     white icon on a half-lit panel is unreadable. 0.82 is the lowest alpha
+     that still clears 4.5:1 against both a white backdrop and a black one;
+     0.78 measured 4.49 against the worst light case. The glass reads through
+     the refracted rim and the highlight, not through being see-through. */
+  background: rgb(var(--panel-rgb) / 0.82);
+  border-color: rgb(var(--tint-rgb) / 0.2);
+  /* The rim lights: bright along the top edge where glass catches the sky,
+     weaker underneath, with a thin bevel down both sides. This is what sells
+     thickness — the displacement alone reads as a smear without it. */
+  box-shadow: inset 0 1px 0 rgb(var(--tint-rgb) / 0.42),
+    inset 0 -1px 0 rgb(var(--tint-rgb) / 0.1),
+    inset 1px 0 0 rgb(var(--tint-rgb) / 0.13),
+    inset -1px 0 0 rgb(var(--tint-rgb) / 0.13),
+    0 12px 34px -16px rgb(0 0 0 / 0.7);
+}
+
+:root[data-glass='on'] .hud-title,
+:root[data-glass='on'] .hud {
+  backdrop-filter: url(#glass-edge-chroma) blur(1.5px) saturate(155%) brightness(1.03);
+}
+
+:root[data-glass='on'] .hud__motion,
+:root[data-glass='on'] .hud-contact {
+  backdrop-filter: url(#glass-edge-sm) blur(1.5px) saturate(150%) brightness(1.03);
+}
+
+/* On paper there is no sky for the rim to catch. White panel fill at 0.3 over
+   a 238 background composites to about 243 — brighter than the page — and a
+   white bevel on all four sides then draws a box around it. That pale
+   rectangle floating over the page was the outline.
+   Glass on paper reads by sitting a shade *darker* than what it covers, with
+   a hairline of ink rather than a glow, and a catchlight on the top edge
+   only. */
+:root[data-theme='light'][data-glass='on'] .hud-title,
+:root[data-theme='light'][data-glass='on'] .hud,
+:root[data-theme='light'][data-glass='on'] .hud__motion,
+:root[data-theme='light'][data-glass='on'] .hud-contact {
+  /* Mixed a few percent towards the ink so the panel lands just under the
+     page's own value: white at this alpha composites brighter than the paper
+     and draws that pale rectangle again. */
+  background: color-mix(
+    in srgb,
+    rgb(var(--bg-rgb) / 0.9) 93%,
+    rgb(var(--tint-rgb) / 0.9)
+  );
+  border-color: rgb(var(--tint-rgb) / 0.14);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 10px 26px -20px rgb(var(--tint-rgb) / 0.5);
+}
+
+/* Phone: frost, no bending.
+   The desktop recipe assumes a panel floating over the world with nothing
+   important behind it. On a phone these controls sit directly on top of the
+   cards and the copy, and at 0.24 alpha they stopped reading as controls at
+   all — the pause and theme buttons went see-through over a card's tag line,
+   and the chapter banner lost its edge against a busy backdrop.
+   Displacement also buys the least here: the map is stretched to a 48px chip,
+   and it is the most expensive part of the effect on the device with the
+   least to spare. */
+@media (max-width: 640px) {
+  :root[data-glass='on'] .hud-title,
+  :root[data-glass='on'] .hud,
+  :root[data-glass='on'] .hud__motion,
+  :root[data-glass='on'] .hud-contact {
+    backdrop-filter: blur(10px) saturate(140%);
+  }
+}
+
+/* The chapter banner runs thinner than the controls.
+   Its name is 37.6px, which is large text under WCAG 1.4.3, so it answers to
+   3:1 rather than 4.5:1 and can afford to let far more of the world through.
+   Measured worst case at 0.55: 3.99 on dark, 4.59 on light.
+   The controls stay at the floor — their labels are small text. */
+:root[data-glass='on'] .hud-title {
+  background: rgb(var(--panel-rgb) / 0.55);
+}
+
+:root[data-theme='light'][data-glass='on'] .hud-title {
+  background: color-mix(
+    in srgb,
+    rgb(var(--bg-rgb) / 0.55) 93%,
+    rgb(var(--tint-rgb) / 0.55)
+  );
 }

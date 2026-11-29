@@ -157,8 +157,15 @@ export default function CardRail({ label, items, visited, onOpen, paused }) {
     if (!el || !isMobileViewport) return
 
     let idle = 0
+    // true only while the rail is running our own eased scroll, so a settle is
+    // never mistaken for the reader starting a new swipe
     let settling = false
-    let from = 0
+    // index the current gesture began from, or null between gestures. Derived
+    // when a burst of scrolling starts rather than remembered across them: a
+    // remembered index goes stale the moment anything moves the rail that we
+    // did not see, and a stale anchor drags the reader to a card they were
+    // never near. That was the jump.
+    let anchor = null
 
     // where each card sits when it is the centred one
     const restingPlaces = () => {
@@ -177,43 +184,55 @@ export default function CardRail({ label, items, visited, onOpen, paused }) {
       return best
     }
 
-    const snapToNearest = () => {
-      if (settling) return
+    const settle = () => {
       const places = restingPlaces()
       if (!places.length) return
 
       // One flick moves one card. Momentum on a phone will happily carry four
       // of them past, which is what made the row feel like it was getting away
-      // from you rather than being steered.
+      // from you rather than being steered. The limit is measured from where
+      // this gesture started, so it can only ever hold you back — never carry
+      // you somewhere you were not heading.
       const landed = nearestTo(places, el.scrollLeft)
-      const index = Math.max(from - 1, Math.min(from + 1, landed))
-      const target = places[index]
+      const base = anchor === null ? landed : anchor
+      const index = Math.max(base - 1, Math.min(base + 1, landed))
+      anchor = null
 
-      if (Math.abs(target - el.scrollLeft) < 2) {
-        from = index
-        return
-      }
+      const target = places[index]
+      if (Math.abs(target - el.scrollLeft) < 2) return
       settling = true
       el.scrollTo({ left: target, behavior: 'smooth' })
-      setTimeout(() => {
-        settling = false
-        from = index
-      }, 420)
-    }
-
-    // the card the gesture started from, which is what the one-card limit is
-    // measured against
-    const onDown = () => {
-      if (settling) return
-      from = nearestTo(restingPlaces(), el.scrollLeft)
     }
 
     const onScroll = () => {
+      // The first scroll of a burst is the start of a gesture, and where the
+      // rail is right now is the only honest answer for where it began.
+      if (!settling && anchor === null) {
+        anchor = nearestTo(restingPlaces(), el.scrollLeft)
+      }
+
       clearTimeout(idle)
-      idle = setTimeout(snapToNearest, 140)
+      idle = setTimeout(() => {
+        // Scrolling has stopped. If that was our own settle finishing, the
+        // rail is already parked; otherwise the reader has let go. Waiting for
+        // the scroll to actually stop beats guessing a duration, which is what
+        // left the old code's idea of the current card out of step.
+        if (settling) {
+          settling = false
+          anchor = null
+          return
+        }
+        settle()
+      }, 120)
     }
 
-    from = nearestTo(restingPlaces(), el.scrollLeft)
+    // A finger always wins: cancel any settle in flight and take this position
+    // as the new starting point.
+    const onDown = () => {
+      settling = false
+      anchor = nearestTo(restingPlaces(), el.scrollLeft)
+    }
+
     el.addEventListener('pointerdown', onDown, { passive: true })
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => {

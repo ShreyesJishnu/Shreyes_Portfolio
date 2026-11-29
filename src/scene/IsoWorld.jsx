@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import GradientField from './GradientField'
 import { isMobileViewport, useReducedMotion, STAR_COUNT } from './budget'
 import { PATH_LENGTH, TILE, pathAt, tileGrid, distanceToPath } from './path'
 import { MOTE_COUNT, PATH_CLEARANCE, ruleFor, heatForTheme } from './motes'
@@ -634,6 +635,8 @@ function Scene({ accent, element, markers, dim, theme }) {
       {/* must come first: everything below reads the value it writes */}
       <TravelDriver progress={progress} travel={travel} />
       <IsoCamera travel={travel} />
+      {/* behind everything: it is the air the act is happening in */}
+      <GradientField accent={accent} theme={theme} />
       <ambientLight intensity={0.5} />
       <directionalLight position={[8, 14, 6]} intensity={1.4} />
       <Stars theme={theme} />
