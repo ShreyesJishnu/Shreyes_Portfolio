@@ -176,6 +176,25 @@ export const projects = [
 
   // 2D projects — current commercial mobile work
   {
+    slug: 'dino-genie-world',
+    tier: 'legendary',
+    poster: 'posters/dino-genie-world.webp',
+    playStore: 'https://play.google.com/store/apps/details?id=games.dinogenie.kids',
+    element: 'earth',
+    title: 'Dino Genie World',
+    blurb:
+      'A hub of activity worlds for children aged 6 to 8, built in Unity and shipped to Google Play. Colouring, music, coding, spelling, pet care and cooking each run as their own game with their own rules, reached from one map that keeps growing as new worlds land. Character art and animation authored in Spine, with Kreeato in the 2D content pipeline.',
+    features: [
+      'One map linking every world, built to take more as they ship',
+      'Coding world: directional commands and route puzzles, logic without syntax',
+      'Spelling world: picture prompts answered with letter tiles',
+      'Playable piano, drums and guitar in the music world',
+      'Pre-literate navigation carried over from the earlier Dino Genie apps',
+      'Play Families policy: no data collected, none shared',
+    ],
+    skills: ['Unity', 'Spine', 'Kreeato', 'C#', 'Android', 'Kids UX'],
+  },
+  {
     slug: 'dino-genie-coloring',
     tier: 'legendary',
     poster: 'posters/dino-genie.webp',
